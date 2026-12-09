@@ -72,6 +72,9 @@
   .credit img { width: 62px; height: 62px; border-radius: 50%; background: #fff; padding: 2px; object-fit: contain; flex: none; }
   .credit p { margin: 0; color: var(--muted); font-size: 16px; }
   .credit strong { color: #7cc4f2; font-weight: 600; }
+  .credit a { text-decoration: none; }
+  .credit a:hover strong { text-decoration: underline; }
+  .credit a.logo { display: flex; flex: none; }
 
   /* Player */
   #player { display: none; position: fixed; inset: 0; z-index: 100; background: #050a14; grid-template-columns: 1fr 340px; }
@@ -138,8 +141,8 @@
   <div class="grid" id="grid"></div>
 
   <footer class="credit">
-    <img src="img/citc.png" alt="City Information Technology Center logo">
-    <p>Developed and maintained by the <strong>City Information Technology Center</strong>, Office of the City Administrator.</p>
+    <a href="https://davaocity.gov.ph/city-information-technology-center/" target="_blank" rel="noopener" class="logo"><img src="img/citc.png" alt="City Information Technology Center"></a>
+    <p>Developed and maintained by the <a href="https://davaocity.gov.ph/city-information-technology-center/" target="_blank" rel="noopener"><strong>City Information Technology Center</strong></a>, Office of the City Administrator.</p>
   </footer>
 
 </div>
