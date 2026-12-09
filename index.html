@@ -44,11 +44,26 @@
   .btn svg { width: 16px; height: 16px; fill: currentColor; }
 
   /* Cards */
-  .grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
-  .grid > .card { flex: 1 1 0; min-width: 0; }
-  @media (max-width: 1100px) { .grid > .card { flex: 0 1 calc((100% - 40px) / 3); } }
-  @media (max-width: 900px) { .grid > .card { flex-basis: calc((100% - 20px) / 2); } }
-  @media (max-width: 600px) { .grid > .card { flex-basis: 100%; } }
+  /* Carousel: a sliding row that snaps each card to the centre; the centred card is in focus */
+  .carousel { position: relative; --cw: clamp(270px, 30vw, 400px); }
+  .grid { display: flex; gap: 24px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth;
+    padding: 18px calc(50% - var(--cw) / 2) 26px; scrollbar-width: none; cursor: grab;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+  .grid::-webkit-scrollbar { display: none; }
+  .grid.drag { scroll-snap-type: none; scroll-behavior: auto; cursor: grabbing; }
+  .grid > .card { flex: 0 0 var(--cw); scroll-snap-align: center; opacity: .5; scale: .9; transition: opacity .3s, scale .3s, transform .18s, border-color .18s, box-shadow .18s; }
+  .grid > .card.active { opacity: 1; scale: 1; }
+  .grid > .card:not(.active) .play { opacity: .4; }
+  .nav { position: absolute; top: calc(18px + var(--cw) * 9 / 32); translate: 0 -50%; z-index: 2; width: 48px; height: 48px; border-radius: 50%;
+    display: grid; place-items: center; background: rgba(15,27,52,.85); border: 1px solid var(--line); color: #fff; cursor: pointer; transition: background .15s, opacity .15s; }
+  .nav:hover { background: #1d315d; }
+  .nav:disabled { opacity: .25; cursor: default; }
+  .nav svg { width: 22px; height: 22px; fill: currentColor; }
+  .nav.prev { left: calc(50% - var(--cw) / 2 - 76px); } .nav.next { right: calc(50% - var(--cw) / 2 - 76px); }
+  @media (max-width: 700px) { .nav.prev { left: 4px; } .nav.next { right: 4px; } }
+  .dots { display: flex; justify-content: center; gap: 10px; }
+  .dots button { width: 10px; height: 10px; padding: 0; border-radius: 999px; border: 0; background: #33466e; cursor: pointer; transition: width .25s, background .25s; }
+  .dots button.on { width: 28px; background: var(--c); }
   .card {
     position: relative; text-align: left; padding: 0; border-radius: 16px; overflow: hidden;
     background: var(--panel); border: 1px solid var(--line); transition: transform .18s, border-color .18s, box-shadow .18s;
@@ -144,7 +159,12 @@
     </div>
   </section>
 
-  <div class="grid" id="grid"></div>
+  <div class="carousel">
+    <button class="nav prev" id="cPrev" aria-label="Previous system"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4-4.6-4.6z"/></svg></button>
+    <div class="grid" id="grid"></div>
+    <button class="nav next" id="cNext" aria-label="Next system"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button>
+  </div>
+  <div class="dots" id="dots"></div>
 
   <footer class="credit">
     <a href="https://davaocity.gov.ph/city-information-technology-center/" target="_blank" rel="noopener" class="logo"><img src="img/citc.png" alt="City Information Technology Center"></a>
@@ -218,12 +238,51 @@ function renderGrid() {
         <span class="dur">${fmt(s.dur)}</span>
       </div>
       <div class="body"><div class="name">${s.name}</div><div class="full">${s.full}</div><div class="office">${s.office}</div>${s.note ? `<div class="note"><span>✦</span>${s.note}</div>` : ''}</div>`;
-    const go = () => openPlayer(i);
-    card.addEventListener('click', go);
+    const go = () => { if (i !== active) return toCard(i); openPlayer(i); };   // a side card slides to the centre first
+    card.addEventListener('click', e => { if (!dragged) go(); });
     card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     $('grid').appendChild(card);
+    const dot = document.createElement('button');
+    dot.style.setProperty('--c', s.color); dot.setAttribute('aria-label', s.name); dot.onclick = () => toCard(i);
+    $('dots').appendChild(dot);
   });
+  requestAnimationFrame(() => { toCard(Math.floor(SYSTEMS.length / 2), false); syncActive(); });   // start in the middle so both sides are filled
 }
+
+/* Carousel */
+let active = 0, dragged = false;
+const cards = () => [...$('grid').children];
+function toCard(i, smooth = true) {
+  const g = $('grid'), c = cards()[i];
+  g.scrollTo({ left: c.offsetLeft - (g.clientWidth - c.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' });
+}
+function syncActive() {
+  const g = $('grid'), mid = g.scrollLeft + g.clientWidth / 2;
+  let best = 0, bd = Infinity;
+  cards().forEach((c, i) => { const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = i; } });
+  active = best;
+  cards().forEach((c, i) => c.classList.toggle('active', i === best));
+  [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i === best));
+  $('cPrev').disabled = best === 0; $('cNext').disabled = best === SYSTEMS.length - 1;
+}
+$('grid').addEventListener('scroll', () => requestAnimationFrame(syncActive), { passive: true });
+window.addEventListener('resize', () => toCard(active, false));
+$('cPrev').onclick = () => toCard(Math.max(0, active - 1));
+$('cNext').onclick = () => toCard(Math.min(SYSTEMS.length - 1, active + 1));
+// Drag with the mouse (touch screens swipe natively)
+(() => {
+  const g = $('grid'); let x0 = null, s0 = 0;
+  g.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; x0 = e.clientX; s0 = g.scrollLeft; dragged = false; });
+  window.addEventListener('pointermove', e => {
+    if (x0 === null) return;
+    if (Math.abs(e.clientX - x0) > 6 && !dragged) { dragged = true; g.classList.add('drag'); }
+    if (dragged) g.scrollLeft = s0 - (e.clientX - x0);
+  });
+  window.addEventListener('pointerup', () => {
+    if (x0 === null) return; x0 = null;
+    if (dragged) { g.classList.remove('drag'); syncActive(); toCard(active); setTimeout(() => dragged = false, 0); }
+  });
+})();
 
 /* Queue */
 function buildQueue(startIndex) {
@@ -365,7 +424,11 @@ $('optShuffle').onclick = () => {
 $('optLoop').onclick = () => { state.loop = { off: 'all', all: 'one', one: 'off' }[state.loop]; save(); syncOpts(); };
 
 document.addEventListener('keydown', e => {
-  if (!$('player').classList.contains('open')) return;
+  if (!$('player').classList.contains('open')) {
+    if (e.key === 'ArrowLeft') $('cPrev').click();
+    else if (e.key === 'ArrowRight') $('cNext').click();
+    return;
+  }
   if (e.target.closest('input')) return;
   const k = e.key.toLowerCase();
   if (k === ' ' && e.target !== video) { e.preventDefault(); $('toggle').click(); }
