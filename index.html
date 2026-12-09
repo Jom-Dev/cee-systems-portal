@@ -91,6 +91,8 @@
   .transport .btn { padding: 8px 14px; }
 
   video.standby { display: none; }
+  #vbox:fullscreen { background: #000; }
+  #vbox:fullscreen video { width: 100vw; height: 100vh; }
   .loading { position: absolute; inset: 0; display: none; place-items: center; align-content: center; gap: 14px; color: var(--muted); font-size: 15px; pointer-events: none; }
   .loading.show { display: grid; }
   .loading span { width: 44px; height: 44px; border-radius: 50%; border: 4px solid rgba(255,255,255,.15); border-top-color: var(--accent); animation: spin .9s linear infinite; }
@@ -153,9 +155,9 @@
       <div class="spacer"></div>
       <button class="btn" id="fs" title="Fullscreen (F)">⛶ Fullscreen</button>
     </div>
-    <div class="videobox">
-      <video id="vA" controls playsinline preload="auto"></video>
-      <video id="vB" class="standby" controls playsinline preload="auto" muted></video>
+    <div class="videobox" id="vbox">
+      <video id="vA" controls controlslist="nofullscreen" playsinline preload="auto"></video>
+      <video id="vB" class="standby" controls controlslist="nofullscreen" playsinline preload="auto" muted></video>
       <div class="loading" id="loading"><span></span>Loading…</div>
     </div>
     <div class="transport">
@@ -362,7 +364,10 @@ $('back').onclick = closePlayer;
 $('next').onclick = next;
 $('prev').onclick = prev;
 $('toggle').onclick = () => video.paused ? video.play() : video.pause();
-$('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('player').requestFullscreen();
+// Fullscreen shows only the video (not the playlist); both players live in #vbox so the next video stays fullscreen
+const toggleFs = () => document.fullscreenElement ? document.exitFullscreen() : $('vbox').requestFullscreen();
+$('fs').onclick = toggleFs;
+$('vbox').addEventListener('dblclick', toggleFs);
 $('optAuto').onclick = () => { state.autoplay = !state.autoplay; save(); syncOpts(); };
 $('optShuffle').onclick = () => {
   state.shuffle = !state.shuffle; save(); syncOpts();
