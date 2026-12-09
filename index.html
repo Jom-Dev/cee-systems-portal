@@ -86,18 +86,11 @@
   .transport { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 12px; border-top: 1px solid var(--line); flex-wrap: wrap; }
   .transport .btn { padding: 8px 14px; }
 
-  .upnext {
-    position: absolute; right: 24px; bottom: 24px; width: 320px; display: none; border-radius: 14px; overflow: hidden;
-    background: rgba(12,20,38,.95); border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0,0,0,.5);
-  }
-  .upnext.show { display: block; }
-  .upnext .t { aspect-ratio: 16/9; background: center/cover; }
-  .upnext .b { padding: 12px 14px; }
-  .upnext .b small { color: var(--muted); }
-  .upnext .b .n { font-weight: 700; font-size: 18px; }
-  .upnext .bar { height: 3px; background: var(--accent); width: 0; }
-  .upnext .acts { display: flex; gap: 8px; margin-top: 10px; }
-  .upnext .acts .btn { padding: 6px 12px; font-size: 13px; }
+  video.standby { display: none; }
+  .loading { position: absolute; inset: 0; display: none; place-items: center; align-content: center; gap: 14px; color: var(--muted); font-size: 15px; pointer-events: none; }
+  .loading.show { display: grid; }
+  .loading span { width: 44px; height: 44px; border-radius: 50%; border: 4px solid rgba(255,255,255,.15); border-top-color: var(--accent); animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
 
   aside { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
   aside h2 { margin: 0; padding: 16px 16px 6px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
@@ -157,16 +150,9 @@
       <button class="btn" id="fs" title="Fullscreen (F)">⛶ Fullscreen</button>
     </div>
     <div class="videobox">
-      <video id="video" controls playsinline preload="auto"></video>
-      <div class="upnext" id="upnext">
-        <div class="t" id="unThumb"></div>
-        <div class="bar" id="unBar"></div>
-        <div class="b">
-          <small>Up next in <span id="unSecs">5</span>s</small>
-          <div class="n" id="unName"></div>
-          <div class="acts"><button class="btn primary" id="unPlay">Play now</button><button class="btn" id="unCancel">Cancel</button></div>
-        </div>
-      </div>
+      <video id="vA" controls playsinline preload="auto"></video>
+      <video id="vB" class="standby" controls playsinline preload="auto" muted></video>
+      <div class="loading" id="loading"><span></span>Loading…</div>
     </div>
     <div class="transport">
       <button class="btn" id="prev">⏮ Previous</button>
@@ -275,10 +261,19 @@ function toggleVoice() {
   const t = video.currentTime, paused = video.paused;
   video.src = srcOf(SYSTEMS[state.queue[state.pos]]);
   video.addEventListener('loadedmetadata', () => { video.currentTime = t; if (!paused) video.play().catch(() => {}); }, { once: true });
+  preloadNext();
 }
 
-/* Player */
-const video = $('video');
+/* Player: two video elements; the next video in the playlist downloads in the hidden one while the current one plays */
+let video = $('vA'), standby = $('vB');
+const want = s => new URL(srcOf(s), location.href).href;
+function showLoading(on) { $('loading').classList.toggle('show', on); }
+function preloadNext() {
+  const n = nextIndex();
+  if (n < 0) return;
+  const url = want(SYSTEMS[state.queue[n]]);
+  if (standby.src !== url) { standby.src = url; standby.load(); }
+}
 function openPlayer(startIndex, shuffle) {
   if (shuffle != null) { state.shuffle = shuffle; save(); }
   buildQueue(startIndex);
@@ -287,15 +282,25 @@ function openPlayer(startIndex, shuffle) {
   playAt(state.pos);
 }
 function closePlayer() {
-  cancelUpNext(); video.pause(); video.removeAttribute('src'); video.load();
+  for (const v of [video, standby]) { v.pause(); v.removeAttribute('src'); v.load(); }
+  showLoading(false);
   if (document.fullscreenElement) document.exitFullscreen();
   $('player').classList.remove('open'); document.body.classList.remove('playing'); document.title = 'CEE Digital Services · Video Portal';
 }
 function playAt(qi) {
-  cancelUpNext();
   state.pos = qi;
-  const s = SYSTEMS[state.queue[qi]];
-  video.src = srcOf(s); video.poster = `img/${s.id}.jpg`;
+  const s = SYSTEMS[state.queue[qi]], url = want(s);
+  video.pause();
+  if (standby.src === url) {
+    // already downloading in the hidden player: swap it in
+    [video, standby] = [standby, video];
+    video.classList.remove('standby'); standby.classList.add('standby');
+    video.muted = false; standby.muted = true;
+    video.currentTime = 0;
+  } else {
+    video.src = url;
+  }
+  showLoading(video.readyState < 3);
   video.play().catch(() => {});
   $('now').innerHTML = `<span style="color:${s.color}">${s.name}</span> <span>· ${s.full}</span>`;
   document.title = `${s.name} · CEE Digital Services`;
@@ -308,32 +313,18 @@ function nextIndex() {
 function next() { const n = nextIndex(); if (n >= 0) playAt(n); else if (state.queue.length) playAt(0); }
 function prev() { if (video.currentTime > 3) { video.currentTime = 0; return; } playAt(state.pos > 0 ? state.pos - 1 : state.queue.length - 1); }
 
-/* Up next countdown */
-let timer = null;
-function showUpNext(n) {
-  const s = SYSTEMS[state.queue[n]];
-  $('unThumb').style.backgroundImage = `url(img/${s.id}.jpg)`;
-  $('unName').innerHTML = `<span style="color:${s.color}">${s.name}</span>`;
-  $('upnext').classList.add('show');
-  const total = 5, start = performance.now();
-  const tick = () => {
-    const left = total - (performance.now() - start) / 1000;
-    if (left <= 0) { playAt(n); return; }
-    $('unSecs').textContent = Math.ceil(left);
-    $('unBar').style.width = `${(1 - left / total) * 100}%`;
-    timer = requestAnimationFrame(tick);
-  };
-  timer = requestAnimationFrame(tick);
-  $('unPlay').onclick = () => playAt(n);
+for (const v of [$('vA'), $('vB')]) {
+  v.addEventListener('ended', () => {
+    if (v !== video) return;
+    if (state.loop === 'one') { video.currentTime = 0; video.play(); return; }
+    if (!state.autoplay) return;
+    const n = nextIndex();
+    if (n >= 0) playAt(n);
+  });
+  v.addEventListener('waiting', () => v === video && showLoading(true));
+  v.addEventListener('playing', () => { if (v !== video) return; showLoading(false); preloadNext(); });
+  v.addEventListener('canplay', () => v === video && !v.paused && showLoading(false));
 }
-function cancelUpNext() { if (timer) cancelAnimationFrame(timer); timer = null; $('upnext').classList.remove('show'); }
-
-video.addEventListener('ended', () => {
-  if (state.loop === 'one') { video.currentTime = 0; video.play(); return; }
-  if (!state.autoplay) return;
-  const n = nextIndex();
-  if (n >= 0) showUpNext(n);
-});
 
 /* Wiring */
 $('playAll').onclick = () => openPlayer(null, false);
@@ -343,11 +334,10 @@ $('next').onclick = next;
 $('prev').onclick = prev;
 $('toggle').onclick = () => video.paused ? video.play() : video.pause();
 $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('player').requestFullscreen();
-$('unCancel').onclick = cancelUpNext;
 $('optAuto').onclick = () => { state.autoplay = !state.autoplay; save(); syncOpts(); };
 $('optShuffle').onclick = () => {
   state.shuffle = !state.shuffle; save(); syncOpts();
-  const cur = state.queue[state.pos]; buildQueue(cur); renderList();
+  const cur = state.queue[state.pos]; buildQueue(cur); renderList(); preloadNext();
 };
 $('optVoice').onclick = toggleVoice;
 $('voiceAll').onclick = toggleVoice;
