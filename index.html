@@ -67,6 +67,10 @@
     font-size: 12px; padding: 3px 9px 3px 6px; border-radius: 999px; background: rgba(0,0,0,.6); color: #dfe6f3;
   }
   .card .include input { accent-color: var(--c); margin: 0; }
+  .card .note { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    color: #fdba74; background: rgba(251,146,60,.12); border: 1px solid rgba(251,146,60,.45); }
+  .card .note span { font-size: 11px; }
+  .item .nt { color: #fdba74; }
   .card.off .thumb { filter: grayscale(.8) brightness(.6); }
 
   footer { margin-top: 40px; color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -175,7 +179,7 @@
 <script>
 const SYSTEMS = [
   { id: 'oasis', name: 'OASIS', full: 'Ossuary Access and Services Information Site', office: 'Cemetery Operations', color: '#2dd4bf', src: 'videos/oasis.mp4', dur: 84 },
-  { id: 'nmms',  name: 'NMMS',  full: 'Night Market Management System', office: 'Night Market', color: '#fb923c', src: 'videos/nmms.mp4', dur: 48 },
+  { id: 'nmms',  name: 'NMMS',  full: 'Night Market Management System', office: 'Night Market', color: '#fb923c', src: 'videos/nmms.mp4', dur: 48, note: 'Enhancements coming Q1 2027' },
   { id: 'esms',  name: 'eSMS',  full: 'e-Stall Management System', office: 'Public Markets', color: '#4ade80', src: 'videos/esms.mp4', dur: 126 },
   { id: 'versa', name: 'VERSA', full: 'Venue, Equipment, and Resource Scheduling Application', office: 'Davao City Recreational Center', color: '#60a5fa', src: 'videos/versa.mp4', dur: 78 },
 ];
@@ -209,7 +213,7 @@ function renderGrid() {
         <span class="play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
         <span class="dur">${fmt(s.dur)}</span>
       </div>
-      <div class="body"><div class="name">${s.name}</div><div class="full">${s.full}</div><div class="office">${s.office}</div></div>`;
+      <div class="body"><div class="name">${s.name}</div><div class="full">${s.full}</div><div class="office">${s.office}</div>${s.note ? `<div class="note"><span>✦</span>${s.note}</div>` : ''}</div>`;
     const box = card.querySelector('.include');
     box.addEventListener('click', e => e.stopPropagation());
     box.querySelector('input').addEventListener('change', e => { state.included[s.id] = e.target.checked; save(); renderGrid(); });
@@ -240,7 +244,7 @@ function renderList() {
     b.className = 'item' + (qi === state.pos ? ' current' : '');
     b.style.setProperty('--c', s.color);
     b.innerHTML = `<span class="i">${qi === state.pos ? '▶' : qi + 1}</span><span class="t" style="background-image:url(img/${s.id}.jpg)"></span>
-      <span><div class="n">${s.name}</div><div class="d">${s.office} · ${fmt(s.dur)}</div></span>`;
+      <span><div class="n">${s.name}</div><div class="d">${s.office} · ${fmt(s.dur)}</div>${s.note ? `<div class="d nt">${s.note}</div>` : ''}</span>`;
     b.addEventListener('click', () => playAt(qi));
     $('list').appendChild(b);
   });
@@ -274,12 +278,35 @@ function preloadNext() {
   const url = want(SYSTEMS[state.queue[n]]);
   if (standby.src !== url) { standby.src = url; standby.load(); }
 }
+/* Monitor and Bluetooth speakers sleep when nothing plays and clip the first seconds when they wake.
+   From the first click, play an inaudible signal so the speaker stays awake, and hold the first video
+   until it has had time to wake. */
+let wakeAt = 0;
+function wakeSpeakers() {
+  if (wakeAt) return 0;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.00003;   // about -90 dB: inaudible
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(ctx.destination); src.start();
+    ctx.resume();
+    wakeAt = performance.now();
+    return 2000;
+  } catch { wakeAt = 1; return 0; }
+}
 function openPlayer(startIndex, shuffle) {
   if (shuffle != null) { state.shuffle = shuffle; save(); }
   buildQueue(startIndex);
   $('player').classList.add('open'); document.body.classList.add('playing');
   syncOpts();
-  playAt(state.pos);
+  const hold = wakeSpeakers();
+  if (!hold) { playAt(state.pos); return; }
+  // load the first video now, start it once the speaker has woken
+  const s = SYSTEMS[state.queue[state.pos]];
+  video.src = want(s); video.load(); showLoading(true);
+  $('now').innerHTML = `<span style="color:${s.color}">${s.name}</span> <span>· ${s.full}</span>`;
+  renderList();
+  setTimeout(() => { if ($('player').classList.contains('open')) playAt(state.pos); }, hold);
 }
 function closePlayer() {
   for (const v of [video, standby]) { v.pause(); v.removeAttribute('src'); v.load(); }
@@ -297,8 +324,10 @@ function playAt(qi) {
     video.classList.remove('standby'); standby.classList.add('standby');
     video.muted = false; standby.muted = true;
     video.currentTime = 0;
-  } else {
+  } else if (video.src !== url) {
     video.src = url;
+  } else {
+    video.currentTime = 0;
   }
   showLoading(video.readyState < 3);
   video.play().catch(() => {});
