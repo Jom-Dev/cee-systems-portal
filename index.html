@@ -62,19 +62,11 @@
   .card .name { font-size: 22px; font-weight: 800; color: var(--c); letter-spacing: .02em; }
   .card .full { margin-top: 2px; font-size: 14px; }
   .card .office { margin-top: 8px; color: var(--muted); font-size: 13px; }
-  .card .include {
-    position: absolute; z-index: 2; right: 10px; top: 8px; display: flex; align-items: center; gap: 6px;
-    font-size: 12px; padding: 3px 9px 3px 6px; border-radius: 999px; background: rgba(0,0,0,.6); color: #dfe6f3;
-  }
-  .card .include input { accent-color: var(--c); margin: 0; }
   .card .note { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
     color: #fdba74; background: rgba(251,146,60,.12); border: 1px solid rgba(251,146,60,.45); }
   .card .note span { font-size: 11px; }
   .item .nt { color: #fdba74; }
-  .card.off .thumb { filter: grayscale(.8) brightness(.6); }
 
-  footer { margin-top: 40px; color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-  kbd { font: 12px ui-monospace, monospace; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); }
 
   /* Player */
   #player { display: none; position: fixed; inset: 0; z-index: 100; background: #050a14; grid-template-columns: 1fr 340px; }
@@ -140,10 +132,6 @@
 
   <div class="grid" id="grid"></div>
 
-  <footer>
-    <span>Untick a system to leave it out of Play all.</span>
-    <span><kbd>Space</kbd> play/pause · <kbd>N</kbd> next · <kbd>P</kbd> previous · <kbd>F</kbd> fullscreen · <kbd>Esc</kbd> back</span>
-  </footer>
 </div>
 
 <div id="player">
@@ -188,34 +176,29 @@ const fmt = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2,
 
 const saved = JSON.parse(localStorage.getItem('cee-portal') || '{}');
 const state = {
-  included: saved.included || Object.fromEntries(SYSTEMS.map(s => [s.id, true])),
   autoplay: saved.autoplay ?? true,
   shuffle: saved.shuffle ?? false,
   loop: saved.loop || 'off',            // off | all | one
   queue: [], pos: 0,
 };
-const save = () => localStorage.setItem('cee-portal', JSON.stringify({ included: state.included, autoplay: state.autoplay, shuffle: state.shuffle, loop: state.loop }));
+const save = () => localStorage.setItem('cee-portal', JSON.stringify({ autoplay: state.autoplay, shuffle: state.shuffle, loop: state.loop }));
 
 /* Portal cards */
 function renderGrid() {
   $('grid').innerHTML = '';
   SYSTEMS.forEach((s, i) => {
     const card = document.createElement('div');
-    card.className = 'card' + (state.included[s.id] ? '' : ' off');
+    card.className = 'card';
     card.style.setProperty('--c', s.color);
     card.tabIndex = 0; card.role = 'button';
     card.setAttribute('aria-label', `Play ${s.name} video`);
     card.innerHTML = `
       <div class="thumb" style="background-image:url(img/${s.id}.jpg)">
         <span class="num">0${i + 1}</span>
-        <label class="include" title="Include in Play all"><input type="checkbox" ${state.included[s.id] ? 'checked' : ''}> In playlist</label>
         <span class="play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
         <span class="dur">${fmt(s.dur)}</span>
       </div>
       <div class="body"><div class="name">${s.name}</div><div class="full">${s.full}</div><div class="office">${s.office}</div>${s.note ? `<div class="note"><span>✦</span>${s.note}</div>` : ''}</div>`;
-    const box = card.querySelector('.include');
-    box.addEventListener('click', e => e.stopPropagation());
-    box.querySelector('input').addEventListener('change', e => { state.included[s.id] = e.target.checked; save(); renderGrid(); });
     const go = () => openPlayer(i);
     card.addEventListener('click', go);
     card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
@@ -225,8 +208,7 @@ function renderGrid() {
 
 /* Queue */
 function buildQueue(startIndex) {
-  let q = SYSTEMS.map((_, i) => i).filter(i => state.included[SYSTEMS[i].id] || i === startIndex);
-  if (!q.length) q = SYSTEMS.map((_, i) => i);
+  let q = SYSTEMS.map((_, i) => i);
   if (state.shuffle) {
     for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
     if (startIndex != null) { q = q.filter(i => i !== startIndex); q.unshift(startIndex); }
