@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CEE Digital Services · Video Portal</title>
+<style>
+  :root {
+    --bg: #0b1426; --panel: #111d35; --panel2: #16264a; --line: #24365e;
+    --text: #eef2f9; --muted: #9fb0cf; --accent: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: radial-gradient(1200px 600px at 20% -10%, #1b2d57 0%, transparent 60%), var(--bg);
+    color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 32px 28px 48px; }
+
+  /* Header */
+  header { display: flex; align-items: center; gap: 18px; }
+  header .seals { display: flex; gap: 10px; }
+  header .seals img { width: 58px; height: 58px; object-fit: contain; }
+  header .org small { display: block; color: var(--muted); letter-spacing: .14em; font-size: 12px; text-transform: uppercase; }
+  header .org strong { font-size: 20px; }
+
+  .hero { margin: 40px 0 26px; display: flex; align-items: end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  .hero h1 { margin: 0; font-size: clamp(28px, 4vw, 44px); line-height: 1.1; letter-spacing: -.01em; }
+  .hero p { margin: 10px 0 0; color: var(--muted); max-width: 560px; }
+
+  /* Controls */
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px;
+    background: var(--panel2); border: 1px solid var(--line); transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: #1d315d; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #1a1205; font-weight: 600; }
+  .btn.primary:hover { background: #fbb53a; }
+  .btn[aria-pressed="true"] { border-color: var(--accent); color: #ffd28a; }
+  .btn svg { width: 16px; height: 16px; fill: currentColor; }
+
+  /* Cards */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 20px; }
+  .card {
+    position: relative; text-align: left; padding: 0; border-radius: 16px; overflow: hidden;
+    background: var(--panel); border: 1px solid var(--line); transition: transform .18s, border-color .18s, box-shadow .18s;
+  }
+  .card:hover, .card:focus-visible { transform: translateY(-4px); border-color: var(--c); box-shadow: 0 14px 40px -14px var(--c); outline: none; }
+  .card .thumb { position: relative; aspect-ratio: 16/9; background: #000 center/cover no-repeat; }
+  .card .thumb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(5,10,20,.85)); }
+  .card .play {
+    position: absolute; z-index: 1; left: 50%; top: 50%; translate: -50% -50%; width: 58px; height: 58px; border-radius: 50%;
+    display: grid; place-items: center; background: rgba(0,0,0,.45); border: 2px solid var(--c); opacity: .85; transition: opacity .15s, scale .15s;
+  }
+  .card:hover .play { opacity: 1; scale: 1.08; }
+  .card .play svg { width: 22px; fill: #fff; margin-left: 3px; }
+  .card .dur { position: absolute; z-index: 1; right: 10px; bottom: 10px; font-size: 12px; padding: 2px 8px; border-radius: 6px; background: rgba(0,0,0,.65); }
+  .card .num { position: absolute; z-index: 1; left: 12px; top: 10px; font-size: 12px; font-weight: 700; color: var(--c); letter-spacing: .1em; }
+  .card .body { padding: 14px 16px 16px; border-top: 3px solid var(--c); }
+  .card .name { font-size: 22px; font-weight: 800; color: var(--c); letter-spacing: .02em; }
+  .card .full { margin-top: 2px; font-size: 14px; }
+  .card .office { margin-top: 8px; color: var(--muted); font-size: 13px; }
+  .card .include {
+    position: absolute; z-index: 2; right: 10px; top: 8px; display: flex; align-items: center; gap: 6px;
+    font-size: 12px; padding: 3px 9px 3px 6px; border-radius: 999px; background: rgba(0,0,0,.6); color: #dfe6f3;
+  }
+  .card .include input { accent-color: var(--c); margin: 0; }
+  .card.off .thumb { filter: grayscale(.8) brightness(.6); }
+
+  footer { margin-top: 40px; color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  kbd { font: 12px ui-monospace, monospace; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); }
+
+  /* Player */
+  #player { display: none; position: fixed; inset: 0; z-index: 100; background: #050a14; grid-template-columns: 1fr 340px; }
+  #player.open { display: grid; }
+  body.playing #portal { display: none; }
+  .stage { position: relative; display: flex; flex-direction: column; min-width: 0; }
+  .topbar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .topbar .now { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar .now span { color: var(--muted); font-weight: 400; }
+  .topbar .spacer { flex: 1; }
+  .videobox { position: relative; flex: 1; display: grid; place-items: center; background: #000; min-height: 0; }
+  video { width: 100%; height: 100%; max-height: 100%; background: #000; }
+  .transport { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 12px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .transport .btn { padding: 8px 14px; }
+
+  .upnext {
+    position: absolute; right: 24px; bottom: 24px; width: 320px; display: none; border-radius: 14px; overflow: hidden;
+    background: rgba(12,20,38,.95); border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0,0,0,.5);
+  }
+  .upnext.show { display: block; }
+  .upnext .t { aspect-ratio: 16/9; background: center/cover; }
+  .upnext .b { padding: 12px 14px; }
+  .upnext .b small { color: var(--muted); }
+  .upnext .b .n { font-weight: 700; font-size: 18px; }
+  .upnext .bar { height: 3px; background: var(--accent); width: 0; }
+  .upnext .acts { display: flex; gap: 8px; margin-top: 10px; }
+  .upnext .acts .btn { padding: 6px 12px; font-size: 13px; }
+
+  aside { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  aside h2 { margin: 0; padding: 16px 16px 6px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  aside .opts { display: flex; gap: 8px; padding: 6px 16px 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  aside .opts .btn { padding: 6px 12px; font-size: 13px; }
+  .list { overflow: auto; padding: 8px; flex: 1; }
+  .item { width: 100%; display: grid; grid-template-columns: 22px 112px 1fr; gap: 10px; align-items: center; padding: 8px; border-radius: 10px; border: 1px solid transparent; background: none; text-align: left; }
+  .item:hover { background: var(--panel2); }
+  .item.current { background: var(--panel2); border-color: var(--c); }
+  .item .i { color: var(--muted); font-size: 13px; text-align: center; }
+  .item.current .i { color: var(--c); }
+  .item .t { aspect-ratio: 16/9; border-radius: 6px; background: center/cover; }
+  .item .n { font-weight: 700; color: var(--c); }
+  .item .d { font-size: 12px; color: var(--muted); }
+  .item.skipped { opacity: .4; }
+
+  @media (max-width: 900px) {
+    #player { grid-template-columns: 1fr; grid-template-rows: 1fr 260px; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap" id="portal">
+  <header>
+    <div class="seals"><img src="img/city-seal.png" alt="City Government of Davao seal"><img src="img/cao-seal.png" alt="City Administrator's Office seal"></div>
+    <div class="org"><small>City Government of Davao</small><strong>City Economic Enterprise</strong></div>
+  </header>
+
+  <section class="hero">
+    <div>
+      <h1>Our digital services</h1>
+      <p>From cemeteries to markets and venues. Pick a system to watch its video, or play them all.</p>
+    </div>
+    <div class="controls">
+      <button class="btn primary" id="playAll"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Play all</button>
+      <button class="btn" id="voiceAll" aria-pressed="true">🎙 Voice-over: on</button>
+      <button class="btn" id="shuffleAll"><svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2 1.4-1.4zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4h-5.5zm.3 9.4-1.4 1.4 3.1 3.1-2 2H20v-5.5l-2 2-3.2-3z"/></svg>Shuffle play</button>
+    </div>
+  </section>
+
+  <div class="grid" id="grid"></div>
+
+  <footer>
+    <span>Untick a system to leave it out of Play all.</span>
+    <span><kbd>Space</kbd> play/pause · <kbd>N</kbd> next · <kbd>P</kbd> previous · <kbd>F</kbd> fullscreen · <kbd>Esc</kbd> back</span>
+  </footer>
+</div>
+
+<div id="player">
+  <div class="stage">
+    <div class="topbar">
+      <button class="btn" id="back">← All systems</button>
+      <div class="now" id="now"></div>
+      <div class="spacer"></div>
+      <button class="btn" id="fs" title="Fullscreen (F)">⛶ Fullscreen</button>
+    </div>
+    <div class="videobox">
+      <video id="video" controls playsinline preload="auto"></video>
+      <div class="upnext" id="upnext">
+        <div class="t" id="unThumb"></div>
+        <div class="bar" id="unBar"></div>
+        <div class="b">
+          <small>Up next in <span id="unSecs">5</span>s</small>
+          <div class="n" id="unName"></div>
+          <div class="acts"><button class="btn primary" id="unPlay">Play now</button><button class="btn" id="unCancel">Cancel</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="transport">
+      <button class="btn" id="prev">⏮ Previous</button>
+      <button class="btn" id="toggle">⏯ Play / Pause</button>
+      <button class="btn" id="next">Next ⏭</button>
+    </div>
+  </div>
+  <aside>
+    <h2>Playlist</h2>
+    <div class="opts">
+      <button class="btn" id="optAuto" aria-pressed="true">Autoplay next</button>
+      <button class="btn" id="optShuffle" aria-pressed="false">Shuffle</button>
+      <button class="btn" id="optLoop" aria-pressed="false">Repeat: off</button>
+      <button class="btn" id="optVoice" aria-pressed="true">Voice-over: on</button>
+    </div>
+    <div class="list" id="list"></div>
+  </aside>
+</div>
+
+<script>
+const SYSTEMS = [
+  { id: 'oasis', name: 'OASIS', full: 'Ossuary Access and Services Information Site', office: 'Cemetery Operations', color: '#2dd4bf', src: 'videos/oasis.mp4', dur: 84 },
+  { id: 'nmms',  name: 'NMMS',  full: 'Night Market Management System', office: 'Night Market', color: '#fb923c', src: 'videos/nmms.mp4', dur: 48 },
+  { id: 'esms',  name: 'eSMS',  full: 'e-Stall Management System', office: 'Public Markets', color: '#4ade80', src: 'videos/esms.mp4', dur: 126 },
+  { id: 'versa', name: 'VERSA', full: 'Venue, Equipment, and Resource Scheduling Application', office: 'Davao City Recreational Center', color: '#60a5fa', src: 'videos/versa.mp4', dur: 78 },
+];
+const $ = id => document.getElementById(id);
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+
+const saved = JSON.parse(localStorage.getItem('cee-portal') || '{}');
+const state = {
+  included: saved.included || Object.fromEntries(SYSTEMS.map(s => [s.id, true])),
+  autoplay: saved.autoplay ?? true,
+  shuffle: saved.shuffle ?? false,
+  loop: saved.loop || 'off',            // off | all | one
+  voice: saved.voice ?? true,
+  queue: [], pos: 0,
+};
+const save = () => localStorage.setItem('cee-portal', JSON.stringify({ included: state.included, autoplay: state.autoplay, shuffle: state.shuffle, loop: state.loop, voice: state.voice }));
+
+/* Portal cards */
+function renderGrid() {
+  $('grid').innerHTML = '';
+  SYSTEMS.forEach((s, i) => {
+    const card = document.createElement('div');
+    card.className = 'card' + (state.included[s.id] ? '' : ' off');
+    card.style.setProperty('--c', s.color);
+    card.tabIndex = 0; card.role = 'button';
+    card.setAttribute('aria-label', `Play ${s.name} video`);
+    card.innerHTML = `
+      <div class="thumb" style="background-image:url(img/${s.id}.jpg)">
+        <span class="num">0${i + 1}</span>
+        <label class="include" title="Include in Play all"><input type="checkbox" ${state.included[s.id] ? 'checked' : ''}> In playlist</label>
+        <span class="play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+        <span class="dur">${fmt(s.dur)}</span>
+      </div>
+      <div class="body"><div class="name">${s.name}</div><div class="full">${s.full}</div><div class="office">${s.office}</div></div>`;
+    const box = card.querySelector('.include');
+    box.addEventListener('click', e => e.stopPropagation());
+    box.querySelector('input').addEventListener('change', e => { state.included[s.id] = e.target.checked; save(); renderGrid(); });
+    const go = () => openPlayer(i);
+    card.addEventListener('click', go);
+    card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    $('grid').appendChild(card);
+  });
+}
+
+/* Queue */
+function buildQueue(startIndex) {
+  let q = SYSTEMS.map((_, i) => i).filter(i => state.included[SYSTEMS[i].id] || i === startIndex);
+  if (!q.length) q = SYSTEMS.map((_, i) => i);
+  if (state.shuffle) {
+    for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
+    if (startIndex != null) { q = q.filter(i => i !== startIndex); q.unshift(startIndex); }
+  }
+  state.queue = q;
+  state.pos = startIndex == null ? 0 : q.indexOf(startIndex);
+}
+
+function renderList() {
+  $('list').innerHTML = '';
+  state.queue.forEach((si, qi) => {
+    const s = SYSTEMS[si];
+    const b = document.createElement('button');
+    b.className = 'item' + (qi === state.pos ? ' current' : '');
+    b.style.setProperty('--c', s.color);
+    b.innerHTML = `<span class="i">${qi === state.pos ? '▶' : qi + 1}</span><span class="t" style="background-image:url(img/${s.id}.jpg)"></span>
+      <span><div class="n">${s.name}</div><div class="d">${s.office} · ${fmt(s.dur)}</div></span>`;
+    b.addEventListener('click', () => playAt(qi));
+    $('list').appendChild(b);
+  });
+}
+
+function syncOpts() {
+  $('optAuto').setAttribute('aria-pressed', state.autoplay);
+  $('optShuffle').setAttribute('aria-pressed', state.shuffle);
+  $('optLoop').setAttribute('aria-pressed', state.loop !== 'off');
+  $('optLoop').textContent = { off: 'Repeat: off', all: 'Repeat: all', one: 'Repeat: one' }[state.loop];
+  for (const id of ['optVoice', 'voiceAll']) { $(id).setAttribute('aria-pressed', state.voice); $(id).textContent = (id === 'voiceAll' ? '🎙 ' : '') + `Voice-over: ${state.voice ? 'on' : 'off'}`; }
+}
+
+const srcOf = s => state.voice ? s.src : s.src.replace('.mp4', '-music.mp4');
+function toggleVoice() {
+  state.voice = !state.voice; save(); syncOpts();
+  if (!$('player').classList.contains('open') || !state.queue.length) return;
+  const t = video.currentTime, paused = video.paused;
+  video.src = srcOf(SYSTEMS[state.queue[state.pos]]);
+  video.addEventListener('loadedmetadata', () => { video.currentTime = t; if (!paused) video.play().catch(() => {}); }, { once: true });
+}
+
+/* Player */
+const video = $('video');
+function openPlayer(startIndex, shuffle) {
+  if (shuffle != null) { state.shuffle = shuffle; save(); }
+  buildQueue(startIndex);
+  $('player').classList.add('open'); document.body.classList.add('playing');
+  syncOpts();
+  playAt(state.pos);
+}
+function closePlayer() {
+  cancelUpNext(); video.pause(); video.removeAttribute('src'); video.load();
+  if (document.fullscreenElement) document.exitFullscreen();
+  $('player').classList.remove('open'); document.body.classList.remove('playing'); document.title = 'CEE Digital Services · Video Portal';
+}
+function playAt(qi) {
+  cancelUpNext();
+  state.pos = qi;
+  const s = SYSTEMS[state.queue[qi]];
+  video.src = srcOf(s); video.poster = `img/${s.id}.jpg`;
+  video.play().catch(() => {});
+  $('now').innerHTML = `<span style="color:${s.color}">${s.name}</span> <span>· ${s.full}</span>`;
+  document.title = `${s.name} · CEE Digital Services`;
+  renderList();
+}
+function nextIndex() {
+  if (state.pos + 1 < state.queue.length) return state.pos + 1;
+  return state.loop === 'all' ? 0 : -1;
+}
+function next() { const n = nextIndex(); if (n >= 0) playAt(n); else if (state.queue.length) playAt(0); }
+function prev() { if (video.currentTime > 3) { video.currentTime = 0; return; } playAt(state.pos > 0 ? state.pos - 1 : state.queue.length - 1); }
+
+/* Up next countdown */
+let timer = null;
+function showUpNext(n) {
+  const s = SYSTEMS[state.queue[n]];
+  $('unThumb').style.backgroundImage = `url(img/${s.id}.jpg)`;
+  $('unName').innerHTML = `<span style="color:${s.color}">${s.name}</span>`;
+  $('upnext').classList.add('show');
+  const total = 5, start = performance.now();
+  const tick = () => {
+    const left = total - (performance.now() - start) / 1000;
+    if (left <= 0) { playAt(n); return; }
+    $('unSecs').textContent = Math.ceil(left);
+    $('unBar').style.width = `${(1 - left / total) * 100}%`;
+    timer = requestAnimationFrame(tick);
+  };
+  timer = requestAnimationFrame(tick);
+  $('unPlay').onclick = () => playAt(n);
+}
+function cancelUpNext() { if (timer) cancelAnimationFrame(timer); timer = null; $('upnext').classList.remove('show'); }
+
+video.addEventListener('ended', () => {
+  if (state.loop === 'one') { video.currentTime = 0; video.play(); return; }
+  if (!state.autoplay) return;
+  const n = nextIndex();
+  if (n >= 0) showUpNext(n);
+});
+
+/* Wiring */
+$('playAll').onclick = () => openPlayer(null, false);
+$('shuffleAll').onclick = () => openPlayer(null, true);
+$('back').onclick = closePlayer;
+$('next').onclick = next;
+$('prev').onclick = prev;
+$('toggle').onclick = () => video.paused ? video.play() : video.pause();
+$('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('player').requestFullscreen();
+$('unCancel').onclick = cancelUpNext;
+$('optAuto').onclick = () => { state.autoplay = !state.autoplay; save(); syncOpts(); };
+$('optShuffle').onclick = () => {
+  state.shuffle = !state.shuffle; save(); syncOpts();
+  const cur = state.queue[state.pos]; buildQueue(cur); renderList();
+};
+$('optVoice').onclick = toggleVoice;
+$('voiceAll').onclick = toggleVoice;
+$('optLoop').onclick = () => { state.loop = { off: 'all', all: 'one', one: 'off' }[state.loop]; save(); syncOpts(); };
+
+document.addEventListener('keydown', e => {
+  if (!$('player').classList.contains('open')) return;
+  if (e.target.closest('input')) return;
+  const k = e.key.toLowerCase();
+  if (k === ' ' && e.target !== video) { e.preventDefault(); $('toggle').click(); }
+  else if (k === 'n') next();
+  else if (k === 'p') prev();
+  else if (k === 'f') $('fs').click();
+  else if (k === 'escape' && !document.fullscreenElement) closePlayer();
+});
+
+renderGrid();
+syncOpts();
+</script>
+</body>
+</html>
